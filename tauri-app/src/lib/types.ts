@@ -473,7 +473,9 @@ export type TaskStatus =
   | "uploading"
   | "paused"
   | "completed"
-  | "failed";
+  | "failed"
+  /** Set client-side when the user cancels; the task stays listed until removed. */
+  | "cancelled";
 
 /** Progress event emitted by the backend during downloads/uploads. */
 export interface ProgressEvent {

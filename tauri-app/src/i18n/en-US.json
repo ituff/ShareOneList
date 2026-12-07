@@ -162,7 +162,21 @@
     "uploadStarted": "Upload Started",
     "uploadStartedDesc": "Start uploading file: {{name}}",
     "shutdownAfterDownload": "Shutdown after download (once)",
-    "noTasks": "No tasks"
+    "noTasks": "No tasks",
+    "noMatching": "No tasks match this filter",
+    "filterAll": "All",
+    "filterDownloading": "Downloading",
+    "filterCompleted": "Completed",
+    "filterPaused": "Paused",
+    "filterCancelled": "Cancelled",
+    "filterFailed": "Failed",
+    "statusQueued": "Queued",
+    "statusDownloading": "Downloading",
+    "statusUploading": "Uploading",
+    "statusPaused": "Paused",
+    "statusCompleted": "Completed",
+    "statusFailed": "Failed",
+    "statusCancelled": "Cancelled"
   },
   "tools": {
     "title": "Tools",

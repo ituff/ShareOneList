@@ -63,26 +63,30 @@ function getStatusBadgeClasses(status: TaskStatus): string {
       return "bg-green-100 text-green-700 dark:bg-green-900 dark:text-green-300";
     case "failed":
       return "bg-red-100 text-red-700 dark:bg-red-900 dark:text-red-300";
+    case "cancelled":
+      return "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300";
     default:
       return "bg-muted text-muted-foreground";
   }
 }
 
-/** Human-readable status label. */
-function getStatusLabel(status: TaskStatus): string {
+/** Human-readable status label (i18n; see tasks.status* keys). */
+function getStatusLabel(status: TaskStatus, t: (key: string) => string): string {
   switch (status) {
     case "downloading":
-      return "Downloading";
+      return t("tasks.statusDownloading");
     case "uploading":
-      return "Uploading";
+      return t("tasks.statusUploading");
     case "paused":
-      return "Paused";
+      return t("tasks.statusPaused");
     case "queued":
-      return "Queued";
+      return t("tasks.statusQueued");
     case "completed":
-      return "Completed";
+      return t("tasks.statusCompleted");
     case "failed":
-      return "Failed";
+      return t("tasks.statusFailed");
+    case "cancelled":
+      return t("tasks.statusCancelled");
     default:
       return status;
   }
@@ -91,6 +95,7 @@ function getStatusLabel(status: TaskStatus): string {
 export function TaskItem({ task }: TaskItemProps) {
   const { t } = useTranslation();
   const removeTask = useTaskStore((s) => s.removeTask);
+  const markCancelled = useTaskStore((s) => s.markCancelled);
   const addToast = useToastStore((s) => s.addToast);
   const [verifying, setVerifying] = useState(false);
 
@@ -130,7 +135,8 @@ export function TaskItem({ task }: TaskItemProps) {
     } catch {
       // Task may already be gone on backend
     }
-    removeTask(task.taskId);
+    // Keep the entry listed as cancelled so it stays visible and filterable.
+    markCancelled(task.taskId);
   };
 
   const handleCancelUpload = async () => {
@@ -139,7 +145,7 @@ export function TaskItem({ task }: TaskItemProps) {
     } catch {
       // Task may already be gone on backend
     }
-    removeTask(task.taskId);
+    markCancelled(task.taskId);
   };
 
   const handleOpenFolder = async () => {
@@ -243,7 +249,7 @@ export function TaskItem({ task }: TaskItemProps) {
           {task.fileName}
         </span>
         <span className={`text-xs px-2 py-0.5 rounded-full font-medium whitespace-nowrap ${getStatusBadgeClasses(task.status)}`}>
-          {getStatusLabel(task.status)}
+          {getStatusLabel(task.status, t)}
         </span>
       </div>
 
@@ -255,7 +261,9 @@ export function TaskItem({ task }: TaskItemProps) {
               ? "bg-red-500"
               : task.status === "completed"
                 ? "bg-green-500"
-                : "bg-blue-500"
+                : task.status === "cancelled"
+                  ? "bg-slate-400"
+                  : "bg-blue-500"
           }`}
           style={{ width: `${progress}%` }}
         />
@@ -395,6 +403,15 @@ export function TaskItem({ task }: TaskItemProps) {
               onClick={handleRemove}
             />
           </>
+        )}
+
+        {/* Cancelled (download/upload) → Remove only */}
+        {task.status === "cancelled" && (
+          <ActionButton
+            icon={<Trash2 className="h-3.5 w-3.5" />}
+            label={t("tasks.remove")}
+            onClick={handleRemove}
+          />
         )}
 
         {/* Upload: uploading → Cancel */}

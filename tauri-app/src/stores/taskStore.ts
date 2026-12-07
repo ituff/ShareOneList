@@ -40,6 +40,8 @@ interface TaskStoreState {
   loadDownloadTasks: () => Promise<void>;
   setVerifyResults: (taskId: string, results: FileVerifyResult[]) => void;
   removeTask: (taskId: string) => void;
+  /** Mark a task as cancelled so it stays listed (filterable) until removed. */
+  markCancelled: (taskId: string) => void;
   clearCompleted: (type: "download" | "upload") => void;
   setShutdownAfterDownload: (value: boolean) => void;
 }
@@ -55,8 +57,12 @@ export const useTaskStore = create<TaskStoreState>((set) => ({
 
   updateTask: (event: ProgressEvent) => {
     set((state) => {
+      const existing = state.tasks.get(event.taskId);
+      // A cancelled task is terminal: late events racing the backend
+      // cancellation must not resurrect it.
+      if (existing?.status === "cancelled") return state;
+
       const newTasks = new Map(state.tasks);
-      const existing = newTasks.get(event.taskId);
       const type = existing?.type ?? determineTaskType(event.status);
 
       newTasks.set(event.taskId, {
@@ -153,6 +159,16 @@ export const useTaskStore = create<TaskStoreState>((set) => ({
     set((state) => {
       const newTasks = new Map(state.tasks);
       newTasks.delete(taskId);
+      return { tasks: newTasks };
+    });
+  },
+
+  markCancelled: (taskId: string) => {
+    set((state) => {
+      const existing = state.tasks.get(taskId);
+      if (!existing) return state;
+      const newTasks = new Map(state.tasks);
+      newTasks.set(taskId, { ...existing, status: "cancelled", speedBps: 0 });
       return { tasks: newTasks };
     });
   },

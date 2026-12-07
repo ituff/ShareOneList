@@ -162,7 +162,21 @@
     "uploadStarted": "开始上传",
     "uploadStartedDesc": "准备上传文件：{{name}}",
     "shutdownAfterDownload": "下载完成后关机（仅本次有效）",
-    "noTasks": "暂无任务"
+    "noTasks": "暂无任务",
+    "noMatching": "没有符合筛选条件的任务",
+    "filterAll": "全部",
+    "filterDownloading": "下载中",
+    "filterCompleted": "已完成",
+    "filterPaused": "已暂停",
+    "filterCancelled": "已取消",
+    "filterFailed": "任务失败",
+    "statusQueued": "排队中",
+    "statusDownloading": "下载中",
+    "statusUploading": "上传中",
+    "statusPaused": "已暂停",
+    "statusCompleted": "已完成",
+    "statusFailed": "任务失败",
+    "statusCancelled": "已取消"
   },
   "tools": {
     "title": "工具",

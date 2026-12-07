@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useTaskStore, type TaskEntry } from "../../stores/taskStore";
 import { TaskItem } from "./TaskItem";
@@ -7,6 +8,32 @@ import { useToastStore } from "../../stores/toastStore";
 import { useAuthStore } from "../../stores/authStore";
 import { getErrorMessage, isAuthError } from "../../lib/errors";
 
+/** Filter buckets offered above the task lists. */
+type StatusFilter = "all" | "downloading" | "completed" | "paused" | "cancelled" | "failed";
+
+/** Does a task fall into the given filter bucket? The active bucket
+ * ("downloading") covers every in-flight status across both sections. */
+function matchesFilter(task: TaskEntry, filter: StatusFilter): boolean {
+  switch (filter) {
+    case "all":
+      return true;
+    case "downloading":
+      return (
+        task.status === "downloading" ||
+        task.status === "uploading" ||
+        task.status === "queued"
+      );
+    case "completed":
+      return task.status === "completed";
+    case "paused":
+      return task.status === "paused";
+    case "cancelled":
+      return task.status === "cancelled";
+    case "failed":
+      return task.status === "failed";
+  }
+}
+
 export function TaskManager() {
   const { t } = useTranslation();
   const tasks = useTaskStore((s) => s.tasks);
@@ -14,6 +41,7 @@ export function TaskManager() {
   const shutdownAfterDownload = useTaskStore((s) => s.shutdownAfterDownload);
   const setShutdownAfterDownload = useTaskStore((s) => s.setShutdownAfterDownload);
   const addToast = useToastStore((s) => s.addToast);
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
 
   // Split tasks into downloads and uploads
   const downloads: TaskEntry[] = [];
@@ -26,6 +54,19 @@ export function TaskManager() {
       uploads.push(task);
     }
   }
+
+  // Lists shown under the current filter; header counts follow the filter.
+  const filteredDownloads = downloads.filter((task) => matchesFilter(task, statusFilter));
+  const filteredUploads = uploads.filter((task) => matchesFilter(task, statusFilter));
+
+  const filters: { key: StatusFilter; label: string }[] = [
+    { key: "all", label: t("tasks.filterAll") },
+    { key: "downloading", label: t("tasks.filterDownloading") },
+    { key: "completed", label: t("tasks.filterCompleted") },
+    { key: "paused", label: t("tasks.filterPaused") },
+    { key: "cancelled", label: t("tasks.filterCancelled") },
+    { key: "failed", label: t("tasks.filterFailed") },
+  ];
 
   const hasCompletedDownloads = downloads.some((t) => t.status === "completed");
   const hasCompletedUploads = uploads.some((t) => t.status === "completed");
@@ -70,11 +111,28 @@ export function TaskManager() {
         <p className="text-muted-foreground">{t("tasks.description")}</p>
       </div>
 
+      {/* Status filter pills */}
+      <div className="flex items-center gap-1.5 flex-wrap">
+        {filters.map((filter) => (
+          <button
+            key={filter.key}
+            onClick={() => setStatusFilter(filter.key)}
+            className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+              statusFilter === filter.key
+                ? "bg-primary text-primary-foreground"
+                : "text-muted-foreground hover:bg-accent hover:text-foreground"
+            }`}
+          >
+            {filter.label}
+          </button>
+        ))}
+      </div>
+
       {/* Downloads Section */}
       <section className="space-y-3">
         <div className="flex items-center justify-between">
           <h3 className="text-lg font-semibold text-foreground">
-            {t("tasks.downloads")} ({downloads.length})
+            {t("tasks.downloads")} ({filteredDownloads.length})
           </h3>
           <div className="flex items-center gap-3">
             {hasActiveDownloads && (
@@ -119,9 +177,11 @@ export function TaskManager() {
 
         {downloads.length === 0 ? (
           <p className="text-sm text-muted-foreground italic">{t("tasks.noTasks")}</p>
+        ) : filteredDownloads.length === 0 ? (
+          <p className="text-sm text-muted-foreground italic">{t("tasks.noMatching")}</p>
         ) : (
           <div className="space-y-2">
-            {downloads.map((task) => (
+            {filteredDownloads.map((task) => (
               <TaskItem key={task.taskId} task={task} />
             ))}
           </div>
@@ -132,7 +192,7 @@ export function TaskManager() {
       <section className="space-y-3">
         <div className="flex items-center justify-between">
           <h3 className="text-lg font-semibold text-foreground">
-            {t("tasks.uploads")} ({uploads.length})
+            {t("tasks.uploads")} ({filteredUploads.length})
           </h3>
           {hasCompletedUploads && (
             <button
@@ -146,9 +206,11 @@ export function TaskManager() {
 
         {uploads.length === 0 ? (
           <p className="text-sm text-muted-foreground italic">{t("tasks.noTasks")}</p>
+        ) : filteredUploads.length === 0 ? (
+          <p className="text-sm text-muted-foreground italic">{t("tasks.noMatching")}</p>
         ) : (
           <div className="space-y-2">
-            {uploads.map((task) => (
+            {filteredUploads.map((task) => (
               <TaskItem key={task.taskId} task={task} />
             ))}
           </div>
