@@ -6,7 +6,7 @@
 
 [![Release](https://img.shields.io/github/v/release/ituff/ShareOneList)](https://github.com/ituff/ShareOneList/releases)
 [![Downloads](https://img.shields.io/github/downloads/ituff/ShareOneList/total)](https://github.com/ituff/ShareOneList/releases)
-![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux%20%E2%80%A2%20x64%20%2B%20arm64-blue)
+![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20Apple%20Silicon%20%7C%20Linux-blue)
 
 [English](./README.md) | 简体中文
 
@@ -103,7 +103,7 @@ ShareOneList 是一款专注 Microsoft 365 的跨平台桌面文件管理器。*
 |---|---|
 | Windows 10/11 x64 | `.exe` 安装包 / `.msi` / 绿色版 `.zip` |
 | Windows 10/11 arm64 | `.exe` 安装包 / `.msi` / 绿色版 `.zip` |
-| macOS Apple Silicon / Intel | `aarch64.dmg` / `x64.dmg` |
+| macOS Apple Silicon | `aarch64.dmg` |
 | Linux x64 | `amd64.deb` / `x86_64.rpm` |
 | Linux arm64 | `arm64.deb` / `aarch64.rpm` |
 
@@ -178,8 +178,8 @@ npm run tauri dev
 
 ### GitHub Actions 构建与发布
 
-[构建工作流](.github/workflows/tauri-build.yml)支持手动运行，也会在推送及合并请求到 `main` 或 `tauri` 时执行。六个任务覆盖 Windows、macOS、Linux 的 x64 和 arm64，每个平台都可单独下载构建产物。
+[构建工作流](.github/workflows/tauri-build.yml)支持手动运行，也会在推送及合并请求到 `main` 或 `tauri` 时执行。五个任务覆盖 Windows 和 Linux 的 x64、arm64，以及 macOS 的 Apple Silicon，每个平台都可单独下载构建产物。
 
-[发布工作流](.github/workflows/tauri-release.yml)在推送 `vX.Y.Z` 或 `vX.Y.Z-beta.N` 标签时调用同一构建矩阵。请先将 `package.json`、两个 `Cargo.toml` 和 `src-tauri/tauri.conf.json` 的基础版本统一为 `X.Y.Z`，更新锁文件，并在仓库根目录的 `CHANGELOG.md` 添加与完整标签匹配的二级标题和发布说明。发布前工作流会检查全部 12 个文件。当前未配置 Apple 开发者签名和公证。
+[发布工作流](.github/workflows/tauri-release.yml)在推送 `vX.Y.Z` 或 `vX.Y.Z-beta.N` 标签时调用同一构建矩阵。请先将 `package.json`、两个 `Cargo.toml` 和 `src-tauri/tauri.conf.json` 的基础版本统一为 `X.Y.Z`，更新锁文件，并在仓库根目录的 `CHANGELOG.md` 添加与完整标签匹配的二级标题和发布说明。发布前工作流会检查全部 11 个文件。当前未配置 Apple 开发者签名和公证。
 
 欢迎通过 [Issues](https://github.com/ituff/ShareOneList/issues) 反馈问题或建议。

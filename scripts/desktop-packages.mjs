@@ -1,5 +1,5 @@
 // Run from the checkout root. The tag job verifies the same names that the
-// six read-only builds staged, before granting the release action any assets.
+// five read-only builds staged, before granting the release action any assets.
 import { execFileSync } from "node:child_process";
 import {
   copyFileSync,
@@ -37,7 +37,6 @@ function packages(v) {
       `ShareOneList-v${v}-arm64.zip`,
     ],
     "macos-aarch64": [`ShareOneList_${v}_aarch64.dmg`],
-    "macos-x64": [`ShareOneList_${v}_x64.dmg`],
     "linux-x64": [
       `ShareOneList_${v}_amd64.deb`,
       `ShareOneList-${v}-1.x86_64.rpm`,
@@ -124,13 +123,13 @@ function stage() {
       ],
       { env: { ...process.env, SOL_EXE: exe, SOL_ZIP: third } },
     );
-  } else if (label.startsWith("macos-")) {
+  } else if (label === "macos-aarch64") {
     const source = join(bundle, "macos", "ShareOneList.app");
     execute(
       "lipo",
       join(source, "Contents/MacOS/ShareOneList"),
       "-verify_arch",
-      arm ? "arm64" : "x86_64",
+      "arm64",
     );
     // Build from a directory so the CI runner never needs to mount a DMG.
     const staging = mkdtempSync(join(tmpdir(), "ShareOneList-dmg-"));

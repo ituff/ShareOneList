@@ -6,7 +6,7 @@
 
 [![Release](https://img.shields.io/github/v/release/ituff/ShareOneList)](https://github.com/ituff/ShareOneList/releases)
 [![Downloads](https://img.shields.io/github/downloads/ituff/ShareOneList/total)](https://github.com/ituff/ShareOneList/releases)
-![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux%20%E2%80%A2%20x64%20%2B%20arm64-blue)
+![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20Apple%20Silicon%20%7C%20Linux-blue)
 
 English | [简体中文](./README_zh_CN.md)
 
@@ -103,7 +103,7 @@ Grab the installer for your platform from [Releases](https://github.com/ituff/Sh
 |---|---|
 | Windows 10/11 x64 | `.exe` setup / `.msi` / portable `.zip` |
 | Windows 10/11 arm64 | `.exe` setup / `.msi` / portable `.zip` |
-| macOS Apple Silicon / Intel | `aarch64.dmg` / `x64.dmg` |
+| macOS Apple Silicon | `aarch64.dmg` |
 | Linux x64 | `amd64.deb` / `x86_64.rpm` |
 | Linux arm64 | `arm64.deb` / `aarch64.rpm` |
 
@@ -178,8 +178,8 @@ Run `cargo test --locked` to test the interface logic. After `npm run build`, us
 
 ### GitHub Actions builds and releases
 
-The [build workflow](.github/workflows/tauri-build.yml) runs manually and on pushes or pull requests to `main` and `tauri`. Six jobs produce downloadable artifacts for Windows, macOS and Linux on x64 and arm64.
+The [build workflow](.github/workflows/tauri-build.yml) runs manually and on pushes or pull requests to `main` and `tauri`. Five jobs produce downloadable packages for Windows and Linux on x64 and arm64, and for macOS on Apple Silicon.
 
-The [release workflow](.github/workflows/tauri-release.yml) reuses that matrix for tags such as `vX.Y.Z` and `vX.Y.Z-beta.N`. Set the same base version `X.Y.Z` in `package.json`, both Cargo manifests and `src-tauri/tauri.conf.json`. Refresh the lockfiles and add a level-two heading matching the full tag with release notes in the root `CHANGELOG.md`. The workflow checks all 12 assets before publishing. Apple Developer ID signing and notarization are not configured.
+The [release workflow](.github/workflows/tauri-release.yml) reuses that matrix for tags such as `vX.Y.Z` and `vX.Y.Z-beta.N`. Set the same base version `X.Y.Z` in `package.json`, both Cargo manifests and `src-tauri/tauri.conf.json`. Refresh the lockfiles and add a level-two heading matching the full tag with release notes in the root `CHANGELOG.md`. The workflow checks all 11 assets before publishing. Apple Developer ID signing and notarization are not configured.
 
 Questions or feedback? Open an [issue](https://github.com/ituff/ShareOneList/issues).

@@ -6,7 +6,7 @@
 
 - 界面改用 Rust 和 Yew 编写，保留原有应用标识、账号与设置存储格式。
 - 新增 Linux x64 和 arm64 的 DEB、RPM 安装包，支持桌面密钥环和 GVfs WebDAV 挂载。
-- 为 Intel 和 Apple Silicon Mac 分别提供 DMG 安装包，改进 Finder 挂载路径识别。
+- 为 Apple Silicon Mac 提供 DMG 安装包，改进 Finder 挂载路径识别。
 - 内置更新按系统和处理器架构匹配安装包，补齐德语和日语界面翻译。
 
 ## v2.3.4
