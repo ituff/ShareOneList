@@ -224,14 +224,18 @@ fn row(v: &Value, l: &Link) -> Html {
     let checks = list(&v["verification"]);
     let bad = problems(v).count();
     let ok = checks.iter().filter(|r| r["status"] == "verified").count();
-    let (key, color) = match status {
-        "completed" => ("Completed", "bg-green-100 text-green-700"),
-        "failed" => ("Failed", "bg-red-100 text-red-700"),
-        "uploading" => ("Uploading", "bg-blue-100 text-blue-700"),
-        "downloading" => ("Downloading", "bg-blue-100 text-blue-700"),
-        "paused" => ("Paused", "bg-yellow-100 text-yellow-700"),
-        "cancelled" => ("Cancelled", "bg-muted text-muted-foreground"),
-        _ => ("Queued", "bg-yellow-100 text-yellow-700"),
+    let (key, color, progress_color) = match status {
+        "completed" => ("Completed", "bg-green-100 text-green-700", "bg-green-600"),
+        "failed" => ("Failed", "bg-red-100 text-red-700", "bg-red-600"),
+        "uploading" => ("Uploading", "bg-blue-100 text-blue-700", "bg-blue-600"),
+        "downloading" => ("Downloading", "bg-blue-100 text-blue-700", "bg-blue-600"),
+        "paused" => ("Paused", "bg-yellow-100 text-yellow-700", "bg-yellow-600"),
+        "cancelled" => (
+            "Cancelled",
+            "bg-muted text-muted-foreground",
+            "bg-muted-foreground",
+        ),
+        _ => ("Queued", "bg-yellow-100 text-yellow-700", "bg-yellow-600"),
     };
     html! {<article key={id.clone()} class="panel space-y-2">
         <div class="flex items-center gap-2">
@@ -246,7 +250,7 @@ fn row(v: &Value, l: &Link) -> Html {
             if !upload&&matches!(status,"completed"|"paused"|"failed"){{button("verify_batch_files","shield-check","tasks.verifyFiles")}}
             if matches!(status,"cancelled"|"completed"|"failed"){{button("remove","trash-2","tasks.remove")}}
         </div>
-        <div class="h-1.5 rounded bg-muted overflow-hidden"><div class="h-full bg-primary transition-all" style={format!("width:{percent}%")}></div></div>
+        <div class="h-1.5 rounded bg-muted overflow-hidden"><div class={format!("h-full {progress_color} transition-all")} style={format!("width:{percent}%")}></div></div>
         <div class="flex justify-between text-xs text-muted-foreground">
             <span>{format!("{} / {} · {percent}%",size(done),size(total))}</span>
             <span>{format!("{}/s · {elapsed}",size(v["speedBps"].as_u64().unwrap_or_default()))}</span>

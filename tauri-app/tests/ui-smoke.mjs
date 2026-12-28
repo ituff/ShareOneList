@@ -333,6 +333,56 @@ server.listen(0, "127.0.0.1", async () => {
       () => calls.filter((c) => c.cmd === "resume_download").length === 2,
     );
     await page.waitForSelector(".overlay", { state: "hidden" });
+    if (process.env.SOL_TASK_SCREENSHOT) {
+      await page.setViewportSize({ width: 1120, height: 1300 });
+    }
+    const statusColors = {
+      completed: "rgb(22, 163, 74)",
+      failed: "rgb(220, 38, 38)",
+      downloading: "rgb(37, 99, 235)",
+      uploading: "rgb(37, 99, 235)",
+      paused: "rgb(202, 138, 4)",
+      queued: "rgb(202, 138, 4)",
+      cancelled: null,
+    };
+    await page.evaluate((statuses) => {
+      for (const status of statuses) {
+        emit("progress-event", {
+          taskId: `color-${status}`,
+          fileName: `Color ${status}`,
+          status,
+          transferredBytes: status === "completed" ? 100 : 60,
+          totalBytes: 100,
+        });
+      }
+    }, Object.keys(statusColors));
+    for (const dark of [false, true]) {
+      await page.evaluate((dark) => document.documentElement.classList.toggle("dark", dark), dark);
+      for (const [status, expected] of Object.entries(statusColors)) {
+        const row = page.locator("article").filter({ hasText: `Color ${status}` });
+        const bar = row.locator(".h-1\\.5 > div");
+        await bar.waitFor();
+        assert.equal(await bar.evaluate((el) => el.style.width), status === "completed" ? "100%" : "60%", status);
+        const color = expected ?? (dark ? "rgb(148, 163, 184)" : "rgb(100, 116, 139)");
+        await bar.evaluate((el, color) => new Promise((resolve, reject) => {
+          const deadline = Date.now() + 2000;
+          const check = () => {
+            if (getComputedStyle(el).backgroundColor === color) resolve();
+            else if (Date.now() >= deadline) reject(new Error(`Expected ${color}, got ${getComputedStyle(el).backgroundColor}`));
+            else requestAnimationFrame(check);
+          };
+          check();
+        }), color);
+      }
+      if (process.env.SOL_TASK_SCREENSHOT) {
+        await page.screenshot({ path: `${process.env.SOL_TASK_SCREENSHOT}-${dark ? "dark" : "light"}.png`, fullPage: true });
+      }
+    }
+    await page.evaluate(() => document.documentElement.classList.remove("dark"));
+    if (process.env.SOL_TASK_SCREENSHOT) {
+      await page.setViewportSize({ width: 1120, height: 760 });
+    }
+    console.log("ok task progress colors");
     await nav("Tools");
     await check("tools");
     await nav("Settings");
