@@ -64,10 +64,30 @@ jobs:
         with:
           targets: ${{ matrix.target }},wasm32-unknown-unknown
 
-      - name: Install Rust WebAssembly tools
+      - name: Install Trunk
         uses: taiki-e/install-action@v2
         with:
-          tool: trunk@0.22.3,wasm-bindgen-cli@0.2.131
+          tool: trunk@0.22.3
+
+      - name: Install wasm-bindgen
+        if: matrix.label != 'linux-arm64'
+        uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-bindgen-cli@0.2.131
+
+      # The upstream GNU binary requires glibc 2.38. Use the static CLI on
+      # Jammy ARM64 while keeping the desktop app on its GNU target.
+      - name: Install wasm-bindgen for Linux ARM64
+        if: matrix.label == 'linux-arm64'
+        working-directory: ${{ runner.temp }}
+        run: |
+          archive=wasm-bindgen-0.2.131-aarch64-unknown-linux-musl
+          curl -fsSL --retry 3 -o bindgen.tar.gz \
+            "https://github.com/wasm-bindgen/wasm-bindgen/releases/download/0.2.131/$archive.tar.gz"
+          echo "7fee020e871fe4dc66dbda572e7a12f3d7d8178e026f7f287802d0c44daf5b42  bindgen.tar.gz" | sha256sum -c -
+          tar -xzf bindgen.tar.gz "$archive/wasm-bindgen"
+          install -m 755 "$archive/wasm-bindgen" "$HOME/.cargo/bin/wasm-bindgen"
+          wasm-bindgen --version
 
       - uses: swatinem/rust-cache@v2
         with:
