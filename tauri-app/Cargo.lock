@@ -846,7 +846,7 @@ dependencies = [
 
 [[package]]
 name = "share-one-list-ui"
-version = "2.4.1"
+version = "2.4.2"
 dependencies = [
  "futures-util",
  "gloo-events 0.2.0",

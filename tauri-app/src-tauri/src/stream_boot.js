@@ -15,7 +15,7 @@
 // Protocol with the app frame (Rust/Wasm, via postMessage, '*' targets — the
 // messages carry no secrets beyond the short-lived capture itself):
 //   up   SOL_CAPTURED {captureId}                      — manifest was seen; enables the UI button
-//   up   SOL_PROGRESS {captureId, done, total, text}   — segment/mux progress
+//   up   SOL_PROGRESS {captureId, phase, done?, total?} — counts only for known segments
 //   up   SOL_DONE {captureId}                          — bytes delivered to the loopback server
 //   up   SOL_ERROR {captureId, message, isDrm}         — fatal pipeline error
 //   down SOL_START {captureId, port, uploadToken}      — app frame hands back the loopback channel
@@ -320,9 +320,10 @@
     var d = ev.data;
     if (!d || typeof d.type !== 'string' || d.type.indexOf('SOL_') !== 0) return;
     if (d.type === 'SOL_START' || d.type === 'SOL_CANCEL') {
-      if (capture && d.captureId === capture.captureId) {
-        if (d.type === 'SOL_START') runDownload(d);
-        else if (running) running.abort.abort();
+      if (d.type === 'SOL_CANCEL' && running && d.captureId === running.captureId) {
+        running.abort.abort();
+      } else if (d.type === 'SOL_START' && capture && d.captureId === capture.captureId) {
+        runDownload(d);
       } else {
         forwardDown(d);
       }
@@ -483,7 +484,8 @@
       function loop() {
         attempt++;
         if (signal && signal.aborted) { reject(aborted()); return; }
-        fetch(url, init).then(function (resp) {
+        // Our own manifest request must not look like a new player capture.
+        nativeFetch(url, init).then(function (resp) {
           if ((resp.status === 429 || resp.status === 503) && attempt < maxAttempts) {
             var headerSecs = parseInt(resp.headers.get('Retry-After'), 10);
             var delayMs = Number.isFinite(headerSecs) && headerSecs > 0
@@ -513,18 +515,17 @@
     var totalSegs = tracks.reduce(function (s, t) { return s + (t.initUrl ? 1 : 0) + t.segments.length; }, 0);
     var done = 0;
 
-    function reportProgress(text) { onProgress(done, totalSegs, text); }
+    function reportProgress() { onProgress({ phase: 'segments', done: done, total: totalSegs }); }
     function noteThrottle(info) {
-      reportProgress('HTTP ' + (info.status || 'network') + ' — backing off ' + Math.round(info.delayMs / 1000) + 's (attempt ' + info.attempt + ')...');
+      onProgress({ phase: 'retry', done: done, total: totalSegs, status: info.status,
+        seconds: Math.round(info.delayMs / 1000), attempt: info.attempt });
     }
 
+    reportProgress();
     var trackStates = Promise.all(tracks.map(function (track) {
-      var label = tracks.length > 1 ? ' (' + track.type + ' track)' : '';
-
       var cryptoKey = null;
       var keyPromise = Promise.resolve();
       if (track.encryption) {
-        reportProgress('Fetching encryption key' + label + '...');
         var init = segFetchInit(track.encryption.keyUri, signal);
         keyPromise = fetchWithRetry(track.encryption.keyUri, init, signal, noteThrottle).then(function (keyResp) {
           if (!keyResp.ok) throw new Error('Encryption key fetch failed: HTTP ' + keyResp.status);
@@ -545,7 +546,6 @@
         var segStart = 0;
         var headPromise = Promise.resolve();
         if (track.initUrl) {
-          reportProgress('Fetching init segment' + label + '...');
           headPromise = fetchWithRetry(track.initUrl, segFetchInit(track.initUrl, signal), signal, noteThrottle).then(function (r) {
             if (!r.ok) throw new Error('Init segment failed: HTTP ' + r.status + ' (' + hostOf(track.initUrl) + ')');
             return r.arrayBuffer();
@@ -554,11 +554,12 @@
           }).then(function (buf) {
             orderedBufs[0] = buf;
             done++;
+            reportProgress();
             segStart = 1;
           });
         }
         return headPromise.then(function () {
-          return { track: track, label: label, orderedBufs: orderedBufs, segStart: segStart, decryptIfNeeded: decryptIfNeeded };
+          return { track: track, orderedBufs: orderedBufs, segStart: segStart, decryptIfNeeded: decryptIfNeeded };
         });
       });
     }));
@@ -568,7 +569,6 @@
       states.forEach(function (st) {
         for (var i = 0; i < st.track.segments.length; i++) queue.push({ st: st, i: i });
       });
-      reportProgress('Downloading ' + queue.length + ' segments (' + concurrency + ' parallel)...');
 
       return new Promise(function (resolve, reject) {
         if (queue.length === 0) { resolve(states); return; }
@@ -577,7 +577,7 @@
         function launch() {
           while (!failed && inFlight < concurrency && qIdx < queue.length) {
             if (signal && signal.aborted) { failed = true; reject(aborted()); return; }
-            var job = queue[qIdx++];
+            const job = queue[qIdx++];
             inFlight++;
             fetchWithRetry(job.st.track.segments[job.i], segFetchInit(job.st.track.segments[job.i], signal), signal, noteThrottle)
               .then(function (r) {
@@ -592,7 +592,7 @@
                 job.st.orderedBufs[job.st.segStart + job.i] = buf;
                 if (failed) return;
                 done++;
-                reportProgress('Downloading segments... (' + done + '/' + totalSegs + ')');
+                reportProgress();
                 inFlight--;
                 if (inFlight === 0 && qIdx >= queue.length) resolve(states);
                 else launch();
@@ -637,7 +637,7 @@
     }
     return null;
   }
-  onProgress(0, 1, 'Muxing tracks...');
+  onProgress('muxing');
   if (!audioUint8) {
     // Single-track input: strip anything before the ftyp and keep the
     // fragmented structure — [ftyp, moov, moof, mdat, ...] is a valid fMP4.
@@ -789,7 +789,7 @@
   const aSamples = aFrags.flatMap(f => parseTrafSamples(f.traf));
   const vData = cat(...vFrags.map(f => f.mdatPayload));
   const aData = cat(...aFrags.map(f => f.mdatPayload));
-  onProgress(0, 1, 'Building MP4...');
+  onProgress('building');
   function makeBox(type, ...contents) {
     const totalContent = contents.reduce((s, c) => s + c.byteLength, 0);
     const box = new Uint8Array(8 + totalContent);
@@ -1025,7 +1025,7 @@
   var MUX_WORKER_SRC = [
     'self.addEventListener(\'message\', async (event) => {',
     '  const { video, audio } = event.data || {};',
-    '  function reportProgress(done, total, text) { self.postMessage({ progress: { done, total, text } }); }',
+    '  function reportProgress(phase) { self.postMessage({ progress: { phase } }); }',
     '  function concatChunks(chunks) {',
     '    const total = chunks.reduce((s, b) => { if (b == null) throw new Error("missing buffer in " + (video && audio ? "track pair" : "single track") + " (length " + chunks.length + ")"); return s + b.byteLength; }, 0);',
     '    const out = new Uint8Array(total);',
@@ -1053,7 +1053,7 @@
       } catch (e) { reject(e); return; }
       worker.onmessage = function (event) {
         var msg = event.data;
-        if (msg.progress) onProgress(msg.progress.done, msg.progress.total, msg.progress.text);
+        if (msg.progress) onProgress(msg.progress);
         else if (msg.error) { worker.terminate(); reject(new Error(msg.error)); }
         else if (msg.result) { worker.terminate(); resolve(msg.result); }
       };
@@ -1088,16 +1088,19 @@
     running = { captureId: cmd.captureId, abort: abort };
     var cid = cmd.captureId;
 
-    function progress(done, total, text) { reportUp({ type: 'SOL_PROGRESS', captureId: cid, done: done, total: total, text: text }); }
+    function progress(update) {
+      if (!abort.signal.aborted) reportUp({ type: 'SOL_PROGRESS', captureId: cid, ...update });
+    }
 
     (async function () {
-      progress(0, 1, 'Fetching manifest...');
-      var resp = await fetchWithRetry(capture.manifestUrl, svcMsFetchInit({ signal: abort.signal }), abort.signal, null);
+      var manifestUrl = capture.manifestUrl;
+      progress({ phase: 'manifest' });
+      var resp = await fetchWithRetry(manifestUrl, svcMsFetchInit({ signal: abort.signal }), abort.signal, null);
       if (!resp.ok) throw new Error('Manifest fetch failed: HTTP ' + resp.status);
       var xmlText = await resp.text();
 
-      progress(0, 1, 'Parsing manifest...');
-      var allTracks = parseDashManifest(xmlText, capture.manifestUrl);
+      progress({ phase: 'parsing' });
+      var allTracks = parseDashManifest(xmlText, manifestUrl);
       if (!allTracks.length) throw new Error('No tracks found in manifest');
 
       var HARD_DRM_SCHEMES = [
@@ -1145,7 +1148,7 @@
         if (!missing.length) break;
         console.error('[ShareOneList] healing ' + missing.length + ' missing segment buffer(s): ' +
           missing.map(function (m) { return 'track' + m.ti + '#' + m.k; }).join(','));
-        progress('Re-fetching ' + missing.length + ' missing segment(s)...');
+        progress({ phase: 'repair', count: missing.length });
         await Promise.all(missing.map(function (m) {
           var st = m.st;
           var url = m.k === 0 && st.track.initUrl ? st.track.initUrl : st.track.segments[m.k - st.segStart];
@@ -1170,12 +1173,15 @@
       if (isSeparate) {
         result = await muxTracks(trackData[0], trackData[1], progress);
       } else {
+        progress({ phase: 'building' });
         result = await singleTrackMux(trackData[0]);
       }
-      progress(1, 1, 'Saving...');
+      if (abort.signal.aborted) throw aborted();
+      progress({ phase: 'saving' });
 
       var uploadUrl = 'http://127.0.0.1:' + cmd.port + '/upload?token=' + encodeURIComponent(cmd.uploadToken);
       var blob = new Blob([result], { type: 'video/mp4' });
+      // The receiver writes directly to the destination. Once started, finish the write.
       var uploadResp = await fetch(uploadUrl, {
         method: 'POST',
         headers: { 'Content-Type': 'application/octet-stream' },
@@ -1184,6 +1190,7 @@
       if (!uploadResp.ok) throw new Error('Save failed: HTTP ' + uploadResp.status);
       reportUp({ type: 'SOL_DONE', captureId: cid });
     })().catch(function (err) {
+      if (abort.signal.aborted) return;
       console.error('[ShareOneList] stream pipeline failed:', err);
       reportUp({
         type: 'SOL_ERROR',

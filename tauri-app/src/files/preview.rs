@@ -12,12 +12,93 @@ pub(super) struct Player {
     err: String,
     blocked: bool,
     capture: String,
-    stream: String,
+    stream: Option<StreamProgress>,
     exporting: bool,
     dialog: bool,
     request: String,
     minutes: String,
     status: String,
+}
+
+#[derive(Default)]
+struct StreamProgress {
+    // The player can announce a new capture while this download is running.
+    capture: String,
+    progress: Value,
+}
+
+impl StreamProgress {
+    fn segments(&self) -> Option<(u64, u64)> {
+        let v = &self.progress;
+        match (v["done"].as_u64(), v["total"].as_u64()) {
+            (Some(done), Some(total)) if total > 0 => Some((done.min(total), total)),
+            _ => None,
+        }
+    }
+
+    fn cancel(&self, id: u32) {
+        if !self.capture.is_empty() {
+            if let Some(w) = frame(id) {
+                send(&w, json!({"type":"SOL_CANCEL","captureId":self.capture}))
+            }
+        }
+    }
+
+    fn label(&self) -> String {
+        let v = &self.progress;
+        match s(v, "phase") {
+            "manifest" => t("preview.streamManifest"),
+            "parsing" => t("preview.streamParsing"),
+            "retry" => {
+                let retry = tr(
+                    "preview.streamRetry",
+                    &[
+                        ("seconds", &v["seconds"].to_string()),
+                        ("attempt", &v["attempt"].to_string()),
+                    ],
+                );
+                match v["status"].as_u64() {
+                    Some(code) if code > 0 => format!("HTTP {code} · {retry}"),
+                    _ => retry,
+                }
+            }
+            "repair" => tr(
+                "preview.streamRepair",
+                &[("count", &v["count"].to_string())],
+            ),
+            "muxing" => t("preview.streamMuxing"),
+            "building" => t("preview.streamBuilding"),
+            "saving" => t("preview.streamSaving"),
+            "segments" => t("preview.streamSegments"),
+            _ => t("preview.streamPreparing"),
+        }
+    }
+
+    fn view(&self) -> Html {
+        let segments = self.segments();
+        let percent = segments.map(|(done, total)| done as u128 * 100 / total as u128);
+        html! {
+            <div class="shrink-0 space-y-1.5 border-b px-3 py-2 text-xs">
+                <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+                    <span>{self.label()}</span>
+                    if let (Some((done, total)), Some(percent)) = (segments, percent) {
+                        <span class="tabular-nums text-muted-foreground">{format!("{done} / {total}")}</span>
+                        <strong class="tabular-nums">{format!("{percent}%")}</strong>
+                    }
+                    <span class="ml-auto text-muted-foreground">{t("preview.streamKeepOpen")}</span>
+                </div>
+                <div role="progressbar" aria-label={t("preview.streamDownload")}
+                    aria-valuenow={percent.map(|n| n.to_string())}
+                    class="h-1.5 overflow-hidden rounded bg-muted">
+                    if let Some(percent) = percent {
+                        <div class="h-full rounded bg-blue-600 transition-[width]" style={format!("width:{percent}%")}></div>
+                    } else {
+                        <div class="h-full w-1/3 rounded bg-blue-600 motion-safe:animate-[stream-pending_1.2s_ease-in-out_infinite_alternate]"></div>
+                    }
+                </div>
+            </div>
+        }
+    }
 }
 
 pub(super) fn kind(item: &Value) -> &'static str {
@@ -169,17 +250,20 @@ pub(super) fn install(a: &mut App, l: &Link) {
                     p.capture = s(&v, "captureId").into();
                     return;
                 }
-                if v["captureId"] != p.capture {
+                let Some(stream) = p.stream.as_mut() else {
+                    return;
+                };
+                if stream.capture.is_empty() || v["captureId"] != stream.capture {
                     return;
                 }
                 match s(&v, "type") {
-                    "SOL_PROGRESS" => p.stream = s(&v, "text").into(),
+                    "SOL_PROGRESS" => stream.progress = v,
                     "SOL_DONE" => {
-                        p.stream.clear();
+                        p.stream = None;
                         notify(a, l, "success", t("preview.streamDone"))
                     }
                     "SOL_ERROR" => {
-                        p.stream.clear();
+                        p.stream = None;
                         notify(
                             a,
                             l,
@@ -266,23 +350,19 @@ async fn transcript(id: u32, args: Value, save: Option<Value>) -> Result<Value, 
 }
 fn stream(a: &mut App, l: &Link, id: u32) {
     let Some(p) = player(a, id) else { return };
-    if p.capture.is_empty() {
-        notify(a, l, "info", t("preview.streamNeedCapture"));
+    if let Some(stream) = p.stream.take() {
+        stream.cancel(id);
         return;
     }
-    let capture = p.capture.clone();
-    if !p.stream.is_empty() {
-        if let Some(w) = frame(id) {
-            send(&w, json!({"type":"SOL_CANCEL","captureId":capture}))
-        }
-        p.stream.clear();
+    if p.capture.is_empty() {
+        notify(a, l, "info", t("preview.streamNeedCapture"));
         return;
     }
     let title = s(&p.item, "name").to_owned();
     let base = title.rsplit_once('.').map(|v| v.0).unwrap_or(&title);
     choose_path(a, l, format!("{base}.mp4"), move |a, l, path| {
         let Some(p) = player(a, id) else { return };
-        p.stream = t("preview.streamPreparing");
+        p.stream = Some(StreamProgress::default());
         request(
             l,
             "begin_stream_download",
@@ -290,16 +370,22 @@ fn stream(a: &mut App, l: &Link, id: u32) {
             move |a, l, r| {
                 let n = a.config["segmentDownloadConcurrency"].clone();
                 let Some(p) = player(a, id) else { return };
+                let Some(stream) = p.stream.as_mut() else {
+                    return;
+                };
                 match (r, frame(id)) {
-                    (Ok(v), Some(w)) if !p.stream.is_empty() && p.capture == capture => send(
-                        &w,
-                        json!({"type":"SOL_START","captureId":capture,"port":v["port"],"uploadToken":v["uploadToken"],"concurrency":n}),
-                    ),
+                    (Ok(v), Some(w)) => {
+                        stream.capture.clone_from(&p.capture);
+                        send(
+                            &w,
+                            json!({"type":"SOL_START","captureId":stream.capture,"port":v["port"],"uploadToken":v["uploadToken"],"concurrency":n}),
+                        )
+                    }
                     (Err(e), _) => {
-                        p.stream.clear();
+                        p.stream = None;
                         notify(a, l, "error", e)
                     }
-                    _ => p.stream.clear(),
+                    _ => p.stream = None,
                 }
             },
         )
@@ -465,10 +551,8 @@ pub(super) fn event(a: &mut App, _: &Link, v: Value) {
     }
 }
 pub(super) fn close(id: u32, p: &mut Player, l: &Link) {
-    if !p.stream.is_empty() {
-        if let Some(w) = frame(id) {
-            send(&w, json!({"type":"SOL_CANCEL","captureId":p.capture}))
-        }
+    if let Some(stream) = &p.stream {
+        stream.cancel(id);
     }
     stop(p, l)
 }
@@ -496,6 +580,10 @@ pub(super) fn view(_a: &App, l: &Link, tab: &Tab) -> Html {
     });
     let web = s(&p.item, "webUrl").to_owned();
     let lower = title.to_lowercase();
+    let saving = p
+        .stream
+        .as_ref()
+        .is_some_and(|s| s.progress["phase"] == "saving");
     html! {<div class="flex h-full flex-col overflow-hidden rounded-lg border" key={id}>
         <div class="flex flex-wrap items-center gap-2 border-b p-2">
             <button class="icon-btn" title={t("files.back")} onclick={click(l,|a,l|back(a,l,false))}>{icon("arrow-left",17)}</button>
@@ -506,17 +594,17 @@ pub(super) fn view(_a: &App, l: &Link, tab: &Tab) -> Html {
                 })}
             }
             if ty=="video"{
-                if p.embed{<button class="btn" title={t("preview.streamDownload")} disabled={p.capture.is_empty()} onclick={click(l,move|a,l|stream(a,l,id))}>{icon("video",15)}{t(if p.stream.is_empty(){"preview.streamDownload"}else{"dialogs.cancel"})}</button>}
+                if p.embed{<button class="btn" title={t("preview.streamDownload")} disabled={p.capture.is_empty() || saving} onclick={click(l,move|a,l|stream(a,l,id))}>{icon("video",15)}{t(if p.stream.is_none(){"preview.streamDownload"}else{"dialogs.cancel"})}</button>}
                 <button class="btn" disabled={p.exporting} onclick={click(l,move|a,l|export(a,l,id,false))}>{t("preview.transcriptDownload")}</button>
                 <button class="btn" onclick={click(l,move|a,l|minutes(a,l,id))}>{t("preview.minutesButton")}</button>
             }
             if web.starts_with("https://"){<button class="icon-btn" title={t("preview.openInBrowser")} onclick={click(l,move|_,l|call(l,"plugin:shell|open",json!({"path":web}),|_,_,_|{}))}>{icon("external-link",16)}</button>}
-            <button class="primary" onclick={click(l,move|a,l|if let Some(p)=player(a,id){
+            <button class="primary" disabled={p.blocked && p.stream.is_some()} onclick={click(l,move|a,l|if let Some(p)=player(a,id){
                 if p.blocked&&p.embed {notify(a,l,"info",t("preview.streamNotice"));stream(a,l,id)}
                 else{let item=p.item.clone();operations::download(a,l,vec![item])}
             })}>{icon("download",15)}{t("fileOps.download")}</button>
         </div>
-        if !p.stream.is_empty(){<p class="p-2 text-xs">{&p.stream}{" · "}{t("preview.streamKeepOpen")}</p>}
+        if let Some(stream) = &p.stream { {stream.view()} }
         else if ty=="video"&&p.embed&&p.capture.is_empty(){<p class="p-2 text-xs text-muted-foreground">{t("preview.streamNeedCapture")}</p>}
         <div class="flex min-h-0 flex-1 items-center justify-center overflow-auto">
         if tab.loading { {t("preview.loading")} }

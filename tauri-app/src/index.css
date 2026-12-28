@@ -81,6 +81,10 @@
   .modal h3, .panel h3 { @apply font-semibold text-lg; }
 }
 
+@keyframes stream-pending {
+  to { transform: translateX(200%); }
+}
+
 .markdown-preview {
   color: hsl(var(--foreground));
   line-height: 1.7;

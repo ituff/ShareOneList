@@ -1,7 +1,7 @@
 {
   "name": "share-one-list",
   "private": true,
-  "version": "2.4.1",
+  "version": "2.4.2",
   "type": "module",
   "scripts": {
     "styles": "tailwindcss -i src/index.css -o ui.css --minify",

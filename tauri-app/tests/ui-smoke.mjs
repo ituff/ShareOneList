@@ -7,6 +7,80 @@ import path from "node:path";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
 const dist = fileURLToPath(new URL("../dist", import.meta.url));
+
+// Exercise the same player script that the desktop app injects into the iframe.
+async function checkRecordingProgress(page, btn, see) {
+  const playerUrl = "https://fixture.sharepoint.com/preview";
+  await page.route(playerUrl, (route) =>
+    route.fulfill({ contentType: "text/html", body: "<body>Player</body>" }),
+  );
+  await page.getByText("Recording.mp4", { exact: true }).dblclick();
+  await page.frameLocator("iframe[data-player]").getByText("Player").waitFor();
+  const player = page.frame({ url: playerUrl });
+  await player.evaluate(() => {
+    const manifest = `<MPD><Period duration="PT4S"><AdaptationSet>
+      <Representation id="1"><SegmentTemplate media="part-$Number$" duration="1"/>
+      </Representation></AdaptationSet></Period></MPD>`;
+    window.partRequests = [];
+    const parts = new Promise((resolve) => (window.finishParts = resolve));
+    const save = new Promise((resolve) => (window.finishSave = resolve));
+    window.fetch = async (url, init) => {
+      if (url.endsWith("/videomanifest")) {
+        if (init?.signal) {
+          window.downloadSignal = init.signal;
+          await new Promise((resolve, reject) => {
+            window.finishManifest = resolve;
+            init.signal.addEventListener("abort", () => reject(init.signal.reason));
+          });
+        }
+        return new Response(manifest);
+      }
+      if (url.includes("/upload?")) {
+        window.saved = await init.body.text();
+        await save;
+        return new Response();
+      }
+      const part = url.split("part-")[1];
+      window.partRequests.push(part);
+      if (Number(part) > 2) await parts;
+      return new Response(part);
+    };
+  });
+  await player.addScriptTag({
+    path: fileURLToPath(new URL("../src-tauri/src/stream_boot.js", import.meta.url)),
+  });
+  await player.evaluate(() => fetch(location.origin + "/videomanifest"));
+  const start = btn("Save recording (stream capture)");
+  await start.click();
+  const bar = page.getByRole("progressbar");
+  await see("Fetching manifest…");
+  assert.equal(await bar.getAttribute("aria-valuenow"), null);
+  await player.evaluate(() => finishManifest());
+  await see("50%");
+  await see("2 / 4");
+  assert.equal(await bar.getAttribute("aria-valuenow"), "50");
+  assert.equal(await bar.locator("div").evaluate((el) => el.style.width), "50%");
+  // A player manifest refresh must not take ownership of the running download.
+  await player.evaluate(() => fetch(location.origin + "/videomanifest"));
+  await player.evaluate(() => finishParts());
+  await see("Saving recording…");
+  assert.ok(await btn("Cancel").isDisabled());
+  assert.equal(await bar.getAttribute("aria-valuenow"), null);
+  await player.waitForFunction(() => window.saved);
+  assert.equal(await player.evaluate(() => window.saved), "1234");
+  assert.deepEqual(await player.evaluate(() => partRequests), ["1", "2", "3", "4"]);
+  await player.evaluate(() => finishSave());
+  await see("Recording saved");
+  await bar.waitFor({ state: "hidden" });
+
+  await start.click();
+  await see("Fetching manifest…");
+  await player.evaluate(() => fetch(location.origin + "/videomanifest"));
+  await btn("Cancel").click();
+  await player.waitForFunction(() => downloadSignal.aborted);
+  await bar.waitFor({ state: "hidden" });
+}
+
 const server = http.createServer((req, res) => {
   const pathname = new URL(req.url, "http://localhost").pathname;
   const file = pathname === "/" ? "index.html" : path.basename(pathname);
@@ -165,7 +239,12 @@ server.listen(0, "127.0.0.1", async () => {
                 upload_files: ["upload-1"],
                 download_file: { batchId: "download-1", batchName: "Notes.md" },
                 get_drive_quota: { used: 4096, total: 16384, remaining: 12288 },
-                list_files: args.itemId === "root" ? items : [],
+                list_files: args.itemId === "root"
+                  ? [...items, { id: "video", name: "Recording.mp4", isFolder: false }]
+                  : [],
+                get_preview_url: "https://fixture.sharepoint.com/preview",
+                probe_download_allowed: true,
+                begin_stream_download: { port: 12345, uploadToken: "fixture" },
                 search_files: items,
                 get_text_content: "**Demo text** <script>alert(1)</script>",
                 get_meeting_recordings: [],
@@ -303,6 +382,9 @@ server.listen(0, "127.0.0.1", async () => {
     await page.getByText("Notes.md", { exact: true }).dblclick();
     await see("Demo text");
     await check("preview");
+    await btn("Back").click();
+    await checkRecordingProgress(page, btn, see);
+    await check("recording progress");
     await nav("Task Manager");
     await see("upload.txt");
     await page.evaluate(() =>
