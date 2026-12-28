@@ -1,13 +1,14 @@
 [package]
 name = "share-one-list"
-version = "2.3.4"
+version = "2.4.0"
 description = "Cross-platform OneDrive & SharePoint file manager"
 authors = ["ShareOneList Contributors"]
 edition = "2021"
 
 [lib]
 name = "share_one_list_lib"
-crate-type = ["lib", "cdylib", "staticlib"]
+# Desktop entry point in src/main.rs only needs the Rust library.
+crate-type = ["lib"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
@@ -62,6 +63,10 @@ custom-protocol = ["tauri/custom-protocol"]
 [target."cfg(windows)".dependencies]
 windows = { version = "0.62.2", features = ["Win32_Foundation", "Win32_NetworkManagement_WNet"] }
 winreg = "0.56.0"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+gio = "0.18"
+keyring = { version = "3", features = ["sync-secret-service", "crypto-rust"] }
 
 [target."cfg(target_os = \"macos\")".dependencies]
 core-foundation = "0.10"

@@ -1,6 +1,7 @@
 // Tools module: external downloader integration, SharePoint URL parser, updater
 
 pub mod downloader;
+mod installer;
 pub mod updater;
 pub mod url_parser;
 

@@ -1042,7 +1042,6 @@ impl DownloadEngine {
         let Some((status, downloaded)) = status.zip(downloaded) else {
             return;
         };
-        let completed = status == TaskStatus::Completed;
 
         let snapshot = {
             let Some(batch) = self.batches.get_mut(batch_id) else {

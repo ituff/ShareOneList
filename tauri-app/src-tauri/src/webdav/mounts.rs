@@ -128,6 +128,23 @@ impl MountStore {
             }
         }
         let json = serde_json::to_string_pretty(config).map_err(|e| e.to_string())?;
+        #[cfg(unix)]
+        {
+            use std::io::Write;
+            use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+            // The gateway password is stored alongside the mount definitions.
+            let mut file = fs::OpenOptions::new()
+                .write(true)
+                .create(true)
+                .truncate(true)
+                .mode(0o600)
+                .open(&self.path)
+                .map_err(|e| e.to_string())?;
+            file.set_permissions(fs::Permissions::from_mode(0o600))
+                .map_err(|e| e.to_string())?;
+            file.write_all(json.as_bytes()).map_err(|e| e.to_string())
+        }
+        #[cfg(not(unix))]
         fs::write(&self.path, json).map_err(|e| e.to_string())
     }
 }
@@ -173,6 +190,14 @@ mod tests {
         });
         config.port = 3990;
         store.save(&config).unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            assert_eq!(
+                fs::metadata(&store.path).unwrap().permissions().mode() & 0o777,
+                0o600
+            );
+        }
 
         let loaded = store.load();
         assert_eq!(loaded.port, 3990);

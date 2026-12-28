@@ -66,6 +66,21 @@
   }
 }
 
+@layer components {
+  .btn, .primary, .danger {
+    @apply inline-flex items-center justify-center gap-1.5 rounded-md border px-3 py-1.5 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .btn { @apply bg-card text-foreground hover:bg-accent; }
+  .primary { @apply border-transparent bg-primary text-primary-foreground hover:bg-primary/90; }
+  .danger { @apply border-transparent bg-destructive text-destructive-foreground hover:bg-destructive/90; }
+  .icon-btn { @apply inline-flex items-center justify-center rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-40; }
+  .field { @apply min-w-0 rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring; }
+  .panel { @apply rounded-lg border border-border bg-card p-4 text-sm; }
+  .overlay { @apply fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4; }
+  .modal { @apply w-full max-w-lg rounded-lg border border-border bg-card p-6 shadow-lg text-sm max-h-[90vh] overflow-y-auto; }
+  .modal h3, .panel h3 { @apply font-semibold text-lg; }
+}
+
 .markdown-preview {
   color: hsl(var(--foreground));
   line-height: 1.7;

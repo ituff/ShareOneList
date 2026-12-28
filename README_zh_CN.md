@@ -6,7 +6,7 @@
 
 [![Release](https://img.shields.io/github/v/release/ituff/ShareOneList)](https://github.com/ituff/ShareOneList/releases)
 [![Downloads](https://img.shields.io/github/downloads/ituff/ShareOneList/total)](https://github.com/ituff/ShareOneList/releases)
-![Platform](https://img.shields.io/badge/platform-Windows%20x64%20%7C%20arm64%20%7C%20macOS%20Apple%20Silicon-blue)
+![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux%20%E2%80%A2%20x64%20%2B%20arm64-blue)
 
 [English](./README.md) | 简体中文
 
@@ -18,7 +18,7 @@
 
 ShareOneList 是一款专注 Microsoft 365 的跨平台桌面文件管理器。**国际版组织账户、国际版个人账户、世纪互联（21Vianet）账户**三种 Microsoft 365 在同一个应用里并行使用；浏览 OneDrive 与 SharePoint 就像操作本地资源管理器；内置 **AI 助手**让云盘"开口回答"——提问时自动检索你的文件，基于文件内容作答；**Teams 会议录像**聚合播放、一键下载。
 
-基于 Tauri 2 + Rust + React 构建：安装包小、启动快、内存占用低，配置与凭据全部保存在本机。
+桌面端和界面均由 Rust 编写。Tauri 2 管理窗口和系统集成，Yew 界面编译为 WebAssembly。应用沿用原有账号、配置、书签和聊天历史格式。
 
 ## ✨ 核心功能
 
@@ -42,7 +42,7 @@ ShareOneList 是一款专注 Microsoft 365 的跨平台桌面文件管理器。*
 
 ### 🧩 云盘挂载为本地磁盘
 
-- 通过内置本地 WebDAV 网关，把 OneDrive / SharePoint 文档库直接挂载为 **Windows 盘符或 macOS Finder 卷**——无需安装第三方驱动，挂载就在资源管理器 / Finder 里
+- 通过内置本地 WebDAV 网关，将 OneDrive 或 SharePoint 文档库挂载到 **Windows 资源管理器、macOS Finder 或支持 GVfs 的 Linux 文件管理器**
 - 挂载可读写：直接在资源管理器 / Finder 里拖入上传（大文件自动分块续传）、重命名、移动、删除（删除进 OneDrive 回收站），Office 可原地保存
 - 多账号、多挂载点：范围可选我的 OneDrive / 站点文档库 / 子目录，可自定义网关路径名与（Windows）盘符；挂载在下次启动时自动恢复
 - Windows 诊断与一键修复（WebClient 服务、Basic 认证策略、50 MB 单文件上限）；macOS 走系统 NetFS 接口，失败给出明确错误
@@ -101,9 +101,13 @@ ShareOneList 是一款专注 Microsoft 365 的跨平台桌面文件管理器。*
 
 | 平台 | 安装包 |
 |---|---|
-| Windows 10/11 x64 | `.exe` 安装包 / `.msi` |
+| Windows 10/11 x64 | `.exe` 安装包 / `.msi` / 绿色版 `.zip` |
 | Windows 10/11 arm64 | `.exe` 安装包 / `.msi` / 绿色版 `.zip` |
-| macOS (Apple Silicon) | `.dmg` |
+| macOS Apple Silicon / Intel | `aarch64.dmg` / `x64.dmg` |
+| Linux x64 | `amd64.deb` / `x86_64.rpm` |
+| Linux arm64 | `arm64.deb` / `aarch64.rpm` |
+
+Linux 桌面需要 WebKitGTK 4.1、D-Bus 用户会话和已解锁的 Secret Service 密钥环（例如 GNOME Keyring）。在 Debian 或 Ubuntu 上可用 `sudo apt install ./ShareOneList_版本_amd64.deb`，在 Fedora 上可用 `sudo dnf install ./ShareOneList-版本-1.x86_64.rpm`。请按实际版本与架构替换文件名。自动挂载需要 GVfs 的 WebDAV 后端（在 Debian 或 Ubuntu 上安装 `gvfs-backends`，如需本地路径再装 `gvfs-fuse`）。也可将设置中的连接信息复制到 WebDAV 客户端。使用挂载时请保持应用运行。
 
 > 想第一时间尝鲜新功能？在 **设置 → 关于** 中把更新渠道切换为"测试版"，即可收到预发布版本推送。
 
@@ -156,11 +160,26 @@ open /Applications/ShareOneList.app
 
 ## 🛠️ 从源码构建
 
+需要稳定版 Rust、Node.js 22、npm 和 [Tauri 2 系统依赖](https://v2.tauri.app/start/prerequisites/)。Linux 的完整构建依赖见[构建工作流](.github/workflows/tauri-build.yml)。在 macOS 上使用 Xcode 命令行工具，在 Windows 上使用 MSVC 工具链和 WebView2。
+
 ```bash
 git clone https://github.com/ituff/ShareOneList.git
 cd ShareOneList/tauri-app
-npm install
+rustup target add wasm32-unknown-unknown
+cargo install trunk --locked --version 0.22.3
+cargo install wasm-bindgen-cli --locked --version 0.2.131
+npm ci
 npm run tauri dev
 ```
+
+界面入口为 `src/main.rs`，命令桥接集中在 `src/ipc.rs`。原有播放器注入脚本仍处理跨域媒体。npm 用于运行 Tauri CLI、生成 Tailwind CSS 和执行浏览器测试。
+
+运行 `cargo test --locked` 检查界面逻辑。运行 `npm run build` 后可用 `npm run test:ui` 在无头浏览器中验证模拟账号、导航和传输等流程。Windows 默认使用 Edge，其他平台使用 Chrome。后端测试使用 `cargo test --locked --lib --manifest-path src-tauri/Cargo.toml`。在 Windows 上请为该命令单独设置环境变量 `SHAREONELIST_TEST_LIBRARY=1`，让测试程序载入公共控件清单。使用 `npm run tauri build` 构建本机安装包。
+
+### GitHub Actions 构建与发布
+
+[构建工作流](.github/workflows/tauri-build.yml)支持手动运行，也会在推送及合并请求到 `main` 或 `tauri` 时执行。六个任务覆盖 Windows、macOS、Linux 的 x64 和 arm64，每个平台都可单独下载构建产物。
+
+[发布工作流](.github/workflows/tauri-release.yml)在推送 `vX.Y.Z` 或 `vX.Y.Z-beta.N` 标签时调用同一构建矩阵。请先将 `package.json`、两个 `Cargo.toml` 和 `src-tauri/tauri.conf.json` 的基础版本统一为 `X.Y.Z`，更新锁文件，并在仓库根目录的 `CHANGELOG.md` 添加与完整标签匹配的二级标题和发布说明。发布前工作流会检查全部 12 个文件。当前未配置 Apple 开发者签名和公证。
 
 欢迎通过 [Issues](https://github.com/ituff/ShareOneList/issues) 反馈问题或建议。

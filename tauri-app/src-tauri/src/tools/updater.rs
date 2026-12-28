@@ -119,88 +119,12 @@ fn is_newer_version(remote: [u64; 4], local: [u64; 4]) -> bool {
     false
 }
 
-/// Architecture fragment used to identify this platform's assets.
-fn platform_arch_fragment() -> &'static str {
-    #[cfg(all(target_os = "windows", target_arch = "aarch64"))]
-    {
-        "arm64"
-    }
-    #[cfg(all(target_os = "windows", target_arch = "x86_64"))]
-    {
-        "x64"
-    }
-    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
-    {
-        "aarch64"
-    }
-    // Fallback for other platforms.
-    #[cfg(not(any(
-        all(target_os = "windows", target_arch = "aarch64"),
-        all(target_os = "windows", target_arch = "x86_64"),
-        all(target_os = "macos", target_arch = "aarch64"),
-    )))]
-    {
-        "x64"
-    }
-}
-
-/// Installer extensions preferred for the current platform, in order of priority.
-fn platform_installer_extensions() -> Vec<&'static str> {
-    #[cfg(target_os = "windows")]
-    {
-        vec![".msi", ".exe"]
-    }
-    #[cfg(target_os = "macos")]
-    {
-        vec![".dmg", ".app"]
-    }
-    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
-    {
-        vec![]
-    }
-}
-
-/// Pick the release asset best suited for this platform.
-fn select_platform_asset<'a>(assets: &'a [GitHubAsset]) -> Option<&'a GitHubAsset> {
-    let arch = platform_arch_fragment();
-    let installers = platform_installer_extensions();
-    select_platform_asset_with_preferences(assets, arch, &installers)
-}
-
-fn select_platform_asset_with_preferences<'a>(
-    assets: &'a [GitHubAsset],
-    arch_fragment: &str,
-    installer_extensions: &[&str],
-) -> Option<&'a GitHubAsset> {
-    let lower_names: Vec<String> = assets
-        .iter()
-        .map(|a| a.name.to_lowercase())
-        .collect();
-
-    // Prefer an installer for this exact architecture.
-    for extension in installer_extensions {
-        if let Some(index) = lower_names.iter().position(|name| {
-            name.contains(arch_fragment) && name.ends_with(extension)
-        }) {
-            return assets.get(index);
-        }
-    }
-
-    // Fall back to an installer without an architecture match, then to any
-    // architecture-specific asset (e.g. a portable zip).
-    for extension in installer_extensions {
-        if let Some(index) = lower_names
-            .iter()
-            .position(|name| name.ends_with(extension))
-        {
-            return assets.get(index);
-        }
-    }
-
-    lower_names
-        .iter()
-        .position(|name| name.contains(arch_fragment))
-        .and_then(|index| assets.get(index))
+/// Use the same selector for the notification and the actual download.
+fn select_platform_asset(assets: &[GitHubAsset]) -> Option<&GitHubAsset> {
+    let platform = super::installer::Platform::current()?;
+    assets.iter().filter_map(|asset| {
+        Some((platform.priority(&asset.name)?, asset))
+    }).min_by_key(|(priority, _)| *priority).map(|(_, asset)| asset)
 }
 
 /// Fetch release metadata from GitHub (newest first; drafts excluded).
@@ -260,10 +184,10 @@ pub async fn check_update(channel: &str) -> Result<Option<UpdateInfo>, AppError>
         return Ok(None);
     }
 
-    // Find platform-specific download URL
-    let download_url = select_platform_asset(&release.assets)
-        .map(|a| a.browser_download_url.clone())
-        .unwrap_or_default();
+    let Some(asset) = select_platform_asset(&release.assets) else {
+        return Ok(None);
+    };
+    let download_url = asset.browser_download_url.clone();
 
     Ok(Some(UpdateInfo {
         version: remote_version,
@@ -455,36 +379,6 @@ pub async fn perform_update(
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn asset(name: &str) -> GitHubAsset {
-        GitHubAsset {
-            name: name.to_string(),
-            browser_download_url: format!("https://example.com/{}", name),
-        }
-    }
-
-    #[test]
-    fn test_select_windows_installer_over_zip() {
-        let assets = vec![
-            asset("ShareOneList-v2.0.0-x64.zip"),
-            asset("ShareOneList_2.0.0_arm64_en-US.msi"),
-            asset("ShareOneList_2.0.0_x64_en-US.msi"),
-        ];
-        let selected = select_platform_asset_with_preferences(&assets, "x64", &[".msi", ".exe"])
-            .expect("asset should be selected");
-        assert_eq!(selected.name, "ShareOneList_2.0.0_x64_en-US.msi");
-    }
-
-    #[test]
-    fn test_select_macos_dmg_over_zip() {
-        let assets = vec![
-            asset("ShareOneList_2.0.0_aarch64.dmg"),
-            asset("ShareOneList-v2.0.0-macos.zip"),
-        ];
-        let selected = select_platform_asset_with_preferences(&assets, "aarch64", &[".dmg", ".app"])
-            .expect("asset should be selected");
-        assert!(selected.name.ends_with(".dmg"));
-    }
 
     #[test]
     fn test_is_newer() {

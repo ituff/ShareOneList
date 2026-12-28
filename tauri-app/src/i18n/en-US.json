@@ -111,6 +111,8 @@
     "breadcrumbMore": "Show hidden parent folders"
   },
   "fileOps": {
+    "uploadFiles": "Upload files",
+    "uploadFolder": "Upload folder",
     "open": "Open",
     "download": "Download",
     "rename": "Rename",
@@ -476,7 +478,7 @@
     "apiKey": "API key",
     "apiKeyPlaceholder": "Enter API key",
     "apiKeyPlaceholderStored": "Leave empty to keep the stored key",
-    "apiKeyHint": "Stored in Windows Credential Manager / macOS Keychain.",
+    "apiKeyHint": "Stored in Windows Credential Manager, macOS Keychain or Linux Secret Service.",
     "models": "Models",
     "modelIdPlaceholder": "model id (e.g. gpt-4o)",
     "modelNamePlaceholder": "display name",
@@ -660,7 +662,7 @@
   },
   "webdavMount": {
     "title": "Cloud Drive Mounting",
-    "description": "Mount OneDrive / SharePoint libraries as Windows drive letters or macOS Finder volumes via a local WebDAV gateway. No driver required; upload and organize files right from Explorer / Finder — mounts go offline when the app quits.",
+    "description": "Mount OneDrive and SharePoint libraries through the local WebDAV gateway in Explorer, Finder or a Linux file manager with GVfs. You can upload and organize files while ShareOneList is running.",
     "refresh": "Refresh",
     "gateway": "WebDAV gateway",
     "gatewayRunning": "Running on port {{port}}",
@@ -687,7 +689,7 @@
     "cancel": "Cancel",
     "created": "Mount point created",
     "mount": "Mount",
-    "mountDone": "Mounted — check Explorer / Finder",
+    "mountDone": "Mounted. Open your file manager to view the files.",
     "mounted": "Mounted",
     "notMounted": "Not mounted",
     "unmount": "Unmount",
@@ -735,6 +737,8 @@
     "errCredentials": "Credentials rejected — recreate the mount",
     "errWebclient": "WebClient service error. Run the diagnosis below.",
     "errFixFailed": "Fix was cancelled or failed",
+    "errGvfsUnavailable": "Install the GVfs WebDAV backend (gvfs-backends on Debian or Ubuntu) in your desktop session, or copy the connection details to a WebDAV client.",
+    "errGvfsFailed": "The file manager could not complete the operation. Close open files, check the GVfs WebDAV backend and try again.",
     "errPlatform": "Not supported on this platform",
     "errNoDrive": "No document library selected",
     "errMountFailed": "Mount failed — make sure the in-app gateway is running, then retry"

@@ -12,7 +12,7 @@
 // browser session's cookies. None of that is mintable from a desktop
 // backend, so the download pipeline must run inside this page context.
 //
-// Protocol with the app frame (React, via postMessage, '*' targets — the
+// Protocol with the app frame (Rust/Wasm, via postMessage, '*' targets — the
 // messages carry no secrets beyond the short-lived capture itself):
 //   up   SOL_CAPTURED {captureId}                      — manifest was seen; enables the UI button
 //   up   SOL_PROGRESS {captureId, done, total, text}   — segment/mux progress

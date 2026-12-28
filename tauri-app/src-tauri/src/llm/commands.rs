@@ -43,12 +43,16 @@ fn now_id(prefix: &str) -> String {
     format!("{}_{}", prefix, nanos)
 }
 
-fn snapshot(manager: &LlmConfigManager, config: LlmConfig) -> LlmConfigSnapshot {
-    let masked_keys = config
+fn snapshot(manager: &LlmConfigManager, mut config: LlmConfig) -> LlmConfigSnapshot {
+    let masked_keys: HashMap<_, _> = config
         .providers
         .iter()
         .filter_map(|p| manager.masked_api_key(&p.id).map(|m| (p.id.clone(), m)))
         .collect();
+    // Return the actual keyring state even on the immediate save response.
+    for provider in &mut config.providers {
+        provider.has_api_key = masked_keys.contains_key(&provider.id);
+    }
     LlmConfigSnapshot {
         config,
         masked_keys,

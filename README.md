@@ -6,7 +6,7 @@
 
 [![Release](https://img.shields.io/github/v/release/ituff/ShareOneList)](https://github.com/ituff/ShareOneList/releases)
 [![Downloads](https://img.shields.io/github/downloads/ituff/ShareOneList/total)](https://github.com/ituff/ShareOneList/releases)
-![Platform](https://img.shields.io/badge/platform-Windows%20x64%20%7C%20arm64%20%7C%20macOS%20Apple%20Silicon-blue)
+![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux%20%E2%80%A2%20x64%20%2B%20arm64-blue)
 
 English | [简体中文](./README_zh_CN.md)
 
@@ -18,7 +18,7 @@ English | [简体中文](./README_zh_CN.md)
 
 ShareOneList is a cross-platform desktop file manager built for Microsoft 365. **Global organization accounts, Global personal accounts, and China (21Vianet) accounts** all live side by side in one app; browse OneDrive and SharePoint like a native file explorer; the built-in **AI assistant** answers questions about *your* files — it searches your cloud first, then answers based on what it finds; and **Teams meeting recordings** are aggregated for instant playback and one-click download.
 
-Built with Tauri 2 + Rust + React: small installer, fast startup, low memory footprint. Your configuration and credentials never leave your machine.
+Rust powers the desktop backend and the Yew interface compiled to WebAssembly. Tauri 2 handles windows and native integration. Existing accounts, configuration, bookmarks and chat history retain their original formats.
 
 ## ✨ Features
 
@@ -42,7 +42,7 @@ Built with Tauri 2 + Rust + React: small installer, fast startup, low memory foo
 
 ### 🧩 Cloud drives as real disks
 
-- Mount OneDrive / SharePoint document libraries as **Windows drive letters or macOS Finder volumes** through a built-in local WebDAV gateway — no third-party driver, mounts appear right in Explorer / Finder
+- Mount OneDrive / SharePoint document libraries in **Windows Explorer, macOS Finder or a GVfs-enabled Linux file manager** through the local WebDAV gateway
 - Read-write mounts: drag files onto the drive to upload (resumable for big files), rename, move, and delete right from Explorer / Finder — deletes land in the OneDrive recycle bin, Office saves in place
 - Multiple accounts and mount points: scope each mount to My OneDrive, a site document library, or a subfolder; custom gateway path names and (on Windows) drive letters; mounts restore automatically on the next launch
 - Windows diagnostics with one-click repair (WebClient service, Basic auth policy, 50 MB per-file limit); macOS mounts go through the system NetFS interface with clear error messages
@@ -101,9 +101,13 @@ Grab the installer for your platform from [Releases](https://github.com/ituff/Sh
 
 | Platform | Installer |
 |---|---|
-| Windows 10/11 x64 | `.exe` setup / `.msi` |
+| Windows 10/11 x64 | `.exe` setup / `.msi` / portable `.zip` |
 | Windows 10/11 arm64 | `.exe` setup / `.msi` / portable `.zip` |
-| macOS (Apple Silicon) | `.dmg` |
+| macOS Apple Silicon / Intel | `aarch64.dmg` / `x64.dmg` |
+| Linux x64 | `amd64.deb` / `x86_64.rpm` |
+| Linux arm64 | `arm64.deb` / `aarch64.rpm` |
+
+Linux requires WebKitGTK 4.1, a desktop D-Bus session and an unlocked Secret Service keyring such as GNOME Keyring. Install the downloaded file with `sudo apt install ./ShareOneList_VERSION_amd64.deb` on Debian or Ubuntu, or `sudo dnf install ./ShareOneList-VERSION-1.x86_64.rpm` on Fedora. Substitute the actual version and architecture. Automatic mounting uses the GVfs WebDAV backend (`gvfs-backends` on Debian and Ubuntu, plus `gvfs-fuse` for local paths). You can also copy connection details from Settings to a WebDAV client. Keep ShareOneList running while using mounts.
 
 > Want new features as soon as they ship? Switch the update channel to **Beta** in **Settings → About** to receive pre-release versions.
 
@@ -156,11 +160,26 @@ The app ships with default Azure AD client IDs for both Global and 21Vianet — 
 
 ## 🛠️ Build from source
 
+Install stable Rust, Node.js 22, npm and the [Tauri 2 prerequisites](https://v2.tauri.app/start/prerequisites/). The [build workflow](.github/workflows/tauri-build.yml) lists the Linux build dependencies. Use Xcode Command Line Tools on macOS and MSVC with WebView2 on Windows.
+
 ```bash
 git clone https://github.com/ituff/ShareOneList.git
 cd ShareOneList/tauri-app
-npm install
+rustup target add wasm32-unknown-unknown
+cargo install trunk --locked --version 0.22.3
+cargo install wasm-bindgen-cli --locked --version 0.2.131
+npm ci
 npm run tauri dev
 ```
+
+The UI entry point is `src/main.rs`. The Tauri bridge lives in `src/ipc.rs`. The existing player injection script handles cross-origin media. npm runs the Tauri CLI, Tailwind CSS and browser tests.
+
+Run `cargo test --locked` to test the interface logic. After `npm run build`, use `npm run test:ui` to exercise navigation, transfers and simulated accounts in headless Edge on Windows or Chrome on other platforms. Test the backend with `cargo test --locked --lib --manifest-path src-tauri/Cargo.toml`. On Windows set `SHAREONELIST_TEST_LIBRARY=1` for this command only so the test harness loads its Common Controls manifest. Build a local installer with `npm run tauri build`.
+
+### GitHub Actions builds and releases
+
+The [build workflow](.github/workflows/tauri-build.yml) runs manually and on pushes or pull requests to `main` and `tauri`. Six jobs produce downloadable artifacts for Windows, macOS and Linux on x64 and arm64.
+
+The [release workflow](.github/workflows/tauri-release.yml) reuses that matrix for tags such as `vX.Y.Z` and `vX.Y.Z-beta.N`. Set the same base version `X.Y.Z` in `package.json`, both Cargo manifests and `src-tauri/tauri.conf.json`. Refresh the lockfiles and add a level-two heading matching the full tag with release notes in the root `CHANGELOG.md`. The workflow checks all 12 assets before publishing. Apple Developer ID signing and notarization are not configured.
 
 Questions or feedback? Open an [issue](https://github.com/ituff/ShareOneList/issues).

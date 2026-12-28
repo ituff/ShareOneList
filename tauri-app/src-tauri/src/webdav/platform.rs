@@ -10,6 +10,10 @@
 // to Server" uses); unmount via diskutil after locating the volume in
 // `mount` output.
 
+// Linux uses the desktop's GVfs DAV backend through GIO.
+#[cfg(target_os = "linux")]
+mod linux;
+
 use serde::Serialize;
 
 #[derive(Debug, Clone, Serialize)]
@@ -27,7 +31,9 @@ pub struct Diagnosis {
     pub fixable: bool,
 }
 
+#[cfg(windows)]
 const REG_PATH: &str = r"SYSTEM\CurrentControlSet\Services\WebClient\Parameters";
+#[cfg(windows)]
 const DEFAULT_FILE_SIZE_LIMIT: u64 = 50_000_000;
 
 pub fn diagnose() -> Diagnosis {
@@ -71,10 +77,10 @@ pub fn diagnose() -> Diagnosis {
         }
     }
 
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
     {
         Diagnosis {
-            platform: "macos".to_string(),
+            platform: std::env::consts::OS.to_string(),
             webclient_state: None,
             basic_auth_level: None,
             file_size_limit_in_bytes: None,
@@ -83,7 +89,7 @@ pub fn diagnose() -> Diagnosis {
         }
     }
 
-    #[cfg(not(any(windows, target_os = "macos")))]
+    #[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
     {
         Diagnosis {
             platform: "other".to_string(),
@@ -116,7 +122,13 @@ pub fn mount_drive(
         macos::mount(port, mount_id, username, password)
     }
 
-    #[cfg(not(any(windows, target_os = "macos")))]
+    #[cfg(target_os = "linux")]
+    {
+        let _ = preferred_letter;
+        linux::mount(port, mount_id, username, password)
+    }
+
+    #[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
     {
         let _ = (port, mount_id, username, password, preferred_letter);
         Err("platform_not_supported".to_string())
@@ -140,7 +152,13 @@ pub fn unmount_drive(
         macos_unmount(port, mount_id)
     }
 
-    #[cfg(not(any(windows, target_os = "macos")))]
+    #[cfg(target_os = "linux")]
+    {
+        let _ = letter;
+        linux::unmount(port, mount_id)
+    }
+
+    #[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
     {
         let _ = (port, mount_id, letter);
         Err("platform_not_supported".to_string())
@@ -162,7 +180,13 @@ pub fn detect_mounted(port: u16, mount_id: &str, letter: Option<&str>) -> bool {
         macos_find_volume_dir(port, mount_id).is_some()
     }
 
-    #[cfg(not(any(windows, target_os = "macos")))]
+    #[cfg(target_os = "linux")]
+    {
+        let _ = letter;
+        linux::is_mounted(port, mount_id)
+    }
+
+    #[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
     {
         let _ = (port, mount_id, letter);
         false
@@ -571,21 +595,21 @@ fn macos_find_volume_dir(port: u16, mount_id: &str) -> Option<String> {
     let out = std::process::Command::new("mount")
         .output()
         .ok()?;
-    let needle = format!("127.0.0.1:{}/m/{}", port, mount_id);
-    let text = String::from_utf8_lossy(&out.stdout);
-    for line in text.lines() {
-        if !line.contains(&needle) {
-            continue;
-        }
-        if let Some(idx) = line.find(" on ") {
-            let rest = &line[idx + 4..];
-            let dir = rest.split_whitespace().next().unwrap_or("");
-            if !dir.is_empty() {
-                return Some(dir.to_string());
-            }
-        }
-    }
-    None
+    macos_volume_dir(&String::from_utf8_lossy(&out.stdout), port, mount_id)
+}
+
+// Match the full endpoint (not just a prefix), and preserve spaces in paths.
+#[cfg(any(test, target_os = "macos"))]
+fn macos_volume_dir(table: &str, port: u16, mount_id: &str) -> Option<String> {
+    let endpoint = format!("127.0.0.1:{port}/m/{mount_id}");
+    table.lines().find_map(|line| {
+        let (source, rest) = line.split_once(" on ")?;
+        let host_path = source.rsplit_once('@').map(|(_, url)| url)
+            .or_else(|| source.split_once("//").map(|(_, url)| url))?;
+        let (dir, _) = rest.rsplit_once(" (webdav")?;
+        (host_path.trim_end_matches('/') == endpoint && dir.starts_with("/Volumes/"))
+            .then(|| dir.to_string())
+    })
 }
 
 #[cfg(target_os = "macos")]
@@ -641,6 +665,15 @@ mod tests {
         assert!(!win::remote_is_mount(r"C:\Users\Public", "NSD1"));
         // a mount id must not match as a mere suffix of a longer id
         assert!(!win::remote_is_mount(r"\\127.0.0.1@3980\m\NSD1extra", "NSD1"));
+    }
+
+    #[test]
+    fn finder_volume_matches_the_exact_endpoint() {
+        let mounts = "//shareonelist@127.0.0.1:3980/m/team2 on /Volumes/team2 (webdav, nodev)\n\
+                      http://127.0.0.1:3980/m/team/ on /Volumes/Team Files (webdav, nodev)";
+        assert_eq!(macos_volume_dir(mounts, 3980, "team").as_deref(), Some("/Volumes/Team Files"));
+        assert!(macos_volume_dir(mounts, 3980, "tea").is_none());
+        assert!(macos_volume_dir(mounts, 3981, "team").is_none());
     }
 
     #[test]

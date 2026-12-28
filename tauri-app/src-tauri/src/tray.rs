@@ -10,10 +10,14 @@ use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent}
 use tauri::{AppHandle, Emitter, Manager, Wry};
 
 use crate::config::ConfigManager;
-use crate::webdav::platform;
 use crate::webdav::WebDavManager;
 
-/// Stable id for the tray icon so its menu can be re-localized later.
+/// Linux tray implementations cannot replace a menu after installation.
+struct TrayLabels {
+    open: MenuItem<Wry>,
+    quit: MenuItem<Wry>,
+}
+
 const TRAY_ID: &str = "shareonelist-tray";
 
 /// Tauri event telling the frontend to show the close-guard dialog. Emitted
@@ -38,10 +42,7 @@ pub async fn quit_application(app: AppHandle) {
     if let Some(manager) = app.try_state::<WebDavManager>() {
         let status = manager.status().await;
         for mount in status.mounts.iter().filter(|m| m.mounted) {
-            let entry = &mount.entry;
-            if let Ok((_, _, port)) = manager.connection_info(&entry.mount_id).await {
-                let _ = platform::unmount_drive(port, &entry.mount_id, entry.drive_letter.as_deref());
-            }
+            let _ = manager.detach(&mount.entry.mount_id).await;
         }
     }
     app.exit(0);
@@ -55,7 +56,9 @@ pub fn build_tray(app: &AppHandle) -> tauri::Result<()> {
         .map(|cm| cm.load_config().language)
         .unwrap_or_default();
     let (open_label, quit_label) = default_tray_labels(&language);
-    let menu = tray_menu(app, &open_label, &quit_label)?;
+    let open = MenuItem::with_id(app, "open", open_label, true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "quit", quit_label, true, None::<&str>)?;
+    let menu = Menu::with_items(app, &[&open, &quit])?;
 
     TrayIconBuilder::with_id(TRAY_ID)
         .icon(app.default_window_icon().expect("bundle icon").clone())
@@ -82,17 +85,8 @@ pub fn build_tray(app: &AppHandle) -> tauri::Result<()> {
             }
         })
         .build(app)?;
+    app.manage(TrayLabels { open, quit });
     Ok(())
-}
-
-fn tray_menu(
-    app: &AppHandle,
-    open_label: &str,
-    quit_label: &str,
-) -> tauri::Result<Menu<Wry>> {
-    let open = MenuItem::with_id(app, "open", open_label, true, None::<&str>)?;
-    let quit = MenuItem::with_id(app, "quit", quit_label, true, None::<&str>)?;
-    Menu::with_items(app, &[&open, &quit])
 }
 
 /// Tray menu labels for a stored UI language; non-Chinese languages get
@@ -112,11 +106,17 @@ pub fn set_tray_menu_labels(
     open_label: String,
     quit_label: String,
 ) -> Result<(), String> {
-    let Some(tray) = app.tray_by_id(TRAY_ID) else {
-        return Ok(());
-    };
-    let menu = tray_menu(&app, &open_label, &quit_label).map_err(|e| e.to_string())?;
-    tray.set_menu(Some(menu)).map_err(|e| e.to_string())
+    if let Some(labels) = app.try_state::<TrayLabels>() {
+        labels
+            .open
+            .set_text(open_label)
+            .map_err(|e| e.to_string())?;
+        labels
+            .quit
+            .set_text(quit_label)
+            .map_err(|e| e.to_string())?;
+    }
+    Ok(())
 }
 
 /// Unmount all mounted drives and exit (tray menu and close-guard's
@@ -184,10 +184,7 @@ mod tests {
     #[test]
     fn tray_labels_localize_with_fallback() {
         assert_eq!(default_tray_labels("zh-CN"), ("打开 ShareOneList", "退出"));
-        assert_eq!(
-            default_tray_labels("en-US"),
-            ("Open ShareOneList", "Quit")
-        );
+        assert_eq!(default_tray_labels("en-US"), ("Open ShareOneList", "Quit"));
         // Anything unknown (incl. "system") falls back to English.
         assert_eq!(default_tray_labels("system"), ("Open ShareOneList", "Quit"));
         assert_eq!(default_tray_labels(""), ("Open ShareOneList", "Quit"));

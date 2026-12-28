@@ -1,7 +1,7 @@
 {
   "productName": "ShareOneList",
   "mainBinaryName": "ShareOneList",
-  "version": "2.3.4",
+  "version": "2.4.0",
   "identifier": "com.shareonelist.app",
   "build": {
     "beforeDevCommand": "npm run dev",
@@ -10,6 +10,7 @@
     "frontendDist": "../dist"
   },
   "app": {
+    "withGlobalTauri": true,
     "windows": [],
     "security": {
       "csp": null

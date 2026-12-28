@@ -1,0 +1,15 @@
+{
+  "bundle": {
+    "targets": ["deb", "rpm"],
+    "linux": {
+      "deb": {
+        "depends": ["xdg-utils"],
+        "recommends": ["gnome-keyring", "gvfs-backends", "gvfs-fuse"]
+      },
+      "rpm": {
+        "depends": ["xdg-utils"],
+        "recommends": ["gnome-keyring", "gvfs", "gvfs-fuse"]
+      }
+    }
+  }
+}

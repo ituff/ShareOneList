@@ -111,6 +111,8 @@
     "breadcrumbMore": "显示隐藏的上级文件夹"
   },
   "fileOps": {
+    "uploadFiles": "上传文件",
+    "uploadFolder": "上传文件夹",
     "open": "打开",
     "download": "下载",
     "rename": "重命名",
@@ -466,7 +468,7 @@
   },
   "llm": {
     "title": "AI 模型供应商",
-    "description": "接入任意 OpenAI 兼容的模型供应商。API Key 保存在系统安全存储（Windows 凭据管理器 / macOS 钥匙串）中，不以明文落盘。",
+    "description": "接入任意 OpenAI 兼容的模型供应商。API Key 保存在系统安全存储（Windows 凭据管理器 / macOS 钥匙串 / Linux Secret Service）中，不以明文落盘。",
     "addProvider": "添加供应商",
     "editProvider": "编辑供应商",
     "providerName": "显示名称",
@@ -660,7 +662,7 @@
   },
   "webdavMount": {
     "title": "云盘挂载",
-    "description": "通过本地 WebDAV 网关，把 OneDrive / SharePoint 文档库挂载为 Windows 盘符或 macOS Finder 卷。无需安装驱动；可直接在资源管理器 / Finder 中上传与整理文件，App 退出后挂载即离线。",
+    "description": "通过本地 WebDAV 网关，将 OneDrive 和 SharePoint 文档库挂载到资源管理器、Finder 或支持 GVfs 的 Linux 文件管理器。应用运行时可直接上传和整理文件。",
     "refresh": "刷新",
     "gateway": "WebDAV 网关",
     "gatewayRunning": "运行中，端口 {{port}}",
@@ -687,7 +689,7 @@
     "cancel": "取消",
     "created": "挂载点已创建",
     "mount": "挂载",
-    "mountDone": "已挂载 — 请在资源管理器 / Finder 中查看",
+    "mountDone": "已挂载，请在系统文件管理器中查看",
     "mounted": "已挂载",
     "notMounted": "未挂载",
     "unmount": "断开",
@@ -735,6 +737,8 @@
     "errCredentials": "凭据被拒绝 — 请删除后重建挂载点",
     "errWebclient": "WebClient 服务异常，请运行下方诊断。",
     "errFixFailed": "修复被取消或失败",
+    "errGvfsUnavailable": "请安装并启用 GVfs WebDAV 后端（Debian 或 Ubuntu 中为 gvfs-backends），也可复制连接信息到其他 WebDAV 客户端。",
+    "errGvfsFailed": "文件管理器未能完成操作。请关闭正在使用的文件，检查 GVfs WebDAV 后端后重试。",
     "errPlatform": "当前平台不支持",
     "errNoDrive": "请选择一个文档库",
     "errMountFailed": "挂载失败 — 请确认应用内网关运行中，再重试一次"

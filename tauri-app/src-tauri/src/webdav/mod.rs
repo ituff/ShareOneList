@@ -290,21 +290,27 @@ impl WebDavManager {
         Ok(())
     }
 
-    /// Map the mount in the OS (drive letter on Windows, Finder volume on
-    /// macOS) and flag it for auto-restore on the next app start.
+    /// OS clients call back into the loopback server while mounting. Keep
+    /// these synchronous calls off the async workers serving those requests.
     pub async fn mount(&self, mount_id: &str) -> Result<String, String> {
         let (entry, info, port) = self.connection_info(mount_id).await?;
-        let point = platform::mount_drive(
-            port,
-            mount_id,
-            &info.username,
-            &info.password,
-            entry.drive_letter.as_deref(),
-        )?;
+        #[cfg(windows)]
+        let auto_letter = entry.drive_letter.is_none();
+        let point = tokio::task::spawn_blocking(move || {
+            platform::mount_drive(
+                port,
+                &entry.mount_id,
+                &info.username,
+                &info.password,
+                entry.drive_letter.as_deref(),
+            )
+        })
+        .await
+        .map_err(|e| e.to_string())??;
 
         // Remember auto-assigned letters so remounts (and unmount) reuse them.
         #[cfg(windows)]
-        if entry.drive_letter.is_none() && point.len() == 2 && point.ends_with(':') {
+        if auto_letter && point.len() == 2 && point.ends_with(':') {
             let _ = self
                 .set_drive_letter(mount_id, Some(point[..1].to_string()))
                 .await;
@@ -313,12 +319,18 @@ impl WebDavManager {
         Ok(point)
     }
 
-    /// Unmap the mount and clear the auto-restore flag. For EXPLICIT unmounts
-    /// only — the quit-time auto-unmount goes through `platform::unmount_drive`
-    /// directly and keeps the flag, so the next launch restores the working set.
+    /// Detach without changing the user's working set when quitting.
+    pub async fn detach(&self, mount_id: &str) -> Result<(), String> {
+        let (entry, _, port) = self.connection_info(mount_id).await?;
+        tokio::task::spawn_blocking(move || {
+            platform::unmount_drive(port, &entry.mount_id, entry.drive_letter.as_deref())
+        })
+        .await
+        .map_err(|e| e.to_string())?
+    }
+
     pub async fn unmount(&self, mount_id: &str) -> Result<(), String> {
-        let (entry, _info, port) = self.connection_info(mount_id).await?;
-        platform::unmount_drive(port, mount_id, entry.drive_letter.as_deref())?;
+        self.detach(mount_id).await?;
         self.set_auto_mount(mount_id, false).await
     }
 
@@ -346,41 +358,36 @@ impl WebDavManager {
 
     pub async fn status(&self) -> WebDavStatus {
         let state = self.inner.state.read().await;
-        let base = if state.running {
-            Some(state.port)
-        } else {
-            None
-        };
-        let mounts = state
-            .config
-            .mounts
-            .iter()
-            .map(|entry| {
-                let url = base
-                    .map(|p| Self::mount_url(p, &entry.mount_id))
-                    .unwrap_or_default();
-                let mounted = base
-                    .map(|p| {
-                        platform::detect_mounted(
-                            p,
-                            &entry.mount_id,
-                            entry.drive_letter.as_deref(),
-                        )
-                    })
-                    .unwrap_or(false);
-                MountStatus {
-                    entry: entry.clone(),
-                    url,
-                    mounted,
-                }
+        let running = state.running;
+        let port = state.port;
+        let entries = state.config.mounts.clone();
+        drop(state);
+        let mut mounts: Vec<_> = entries
+            .into_iter()
+            .map(|entry| MountStatus {
+                url: if running { Self::mount_url(port, &entry.mount_id) } else { String::new() },
+                entry,
+                mounted: false,
             })
             .collect();
+        if running && !mounts.is_empty() {
+            // Never hold the configuration lock during an OS/DBus query.
+            let mut probed = mounts.clone();
+            match tokio::task::spawn_blocking(move || {
+                for mount in &mut probed {
+                    let entry = &mount.entry;
+                    mount.mounted = platform::detect_mounted(port, &entry.mount_id, entry.drive_letter.as_deref());
+                }
+                probed
+            }).await {
+                Ok(status) => mounts = status,
+                Err(e) => log::warn!("[webdav] cannot query mounts: {e}"),
+            }
+        }
         WebDavStatus {
-            running: state.running,
-            port: state.port,
-            base_url: base
-                .map(|p| format!("http://127.0.0.1:{}", p))
-                .unwrap_or_default(),
+            running,
+            port,
+            base_url: if running { format!("http://127.0.0.1:{port}") } else { String::new() },
             mounts,
         }
     }
