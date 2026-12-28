@@ -790,9 +790,16 @@ mod tests {
             .register_drive("acc2", &CloudEnvironment::China, "drv1", "onedrive", "CN", "")
             .unwrap());
 
-        assert_eq!(store.list_drives().unwrap().len(), 2);
-        let drv = &store.list_drives().unwrap()[0];
-        assert_eq!(drv.name, "OneDrive 2", "metadata must refresh");
+        // list_drives sorts by last use, so either account can be first.
+        let drives = store.list_drives().unwrap();
+        assert_eq!(drives.len(), 2);
+        for (account, expected_name) in [("acc1", "OneDrive 2"), ("acc2", "CN")] {
+            let drive = drives
+                .iter()
+                .find(|d| d.account_id == account && d.drive_id == "drv1")
+                .expect("each account must retain its own drive");
+            assert_eq!(drive.name, expected_name, "wrong metadata for {account}");
+        }
     }
 
     // Feature: drive-catalog, Property 2: node upsert idempotent, stats survive

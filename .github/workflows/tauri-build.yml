@@ -26,7 +26,7 @@ jobs:
             target: aarch64-pc-windows-msvc
             label: windows-arm64
             bundles: nsis,msi
-          - platform: macos-15
+          - platform: macos-26
             target: aarch64-apple-darwin
             label: macos-aarch64
             bundles: app
