@@ -128,9 +128,9 @@ function stage() {
     const source = join(bundle, "macos", "ShareOneList.app");
     execute(
       "lipo",
+      join(source, "Contents/MacOS/ShareOneList"),
       "-verify_arch",
       arm ? "arm64" : "x86_64",
-      join(source, "Contents/MacOS/ShareOneList"),
     );
     // Build from a directory so the CI runner never needs to mount a DMG.
     const staging = mkdtempSync(join(tmpdir(), "ShareOneList-dmg-"));
